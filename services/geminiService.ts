@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import OpenAI from 'openai';
 
 const SYSTEM_INSTRUCTION = `
 You are a professional healthcare assistant. 
@@ -25,24 +25,23 @@ export async function getHealthcareAdvice(prompt: string): Promise<string> {
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY || '' });
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: [{
-        role: 'user',
-        parts: [{ text: prompt }]
-      }],
-      config: {
-        systemInstruction: {
-          role: 'system',
-          parts: [{ text: SYSTEM_INSTRUCTION }]
-        },
-        temperature: 0.5,
-        topP: 0.7,
-      }
+    const openai = new OpenAI({ 
+      apiKey: process.env.OPENAI_API_KEY || '',
+      dangerouslyAllowBrowser: true // Only for development - not recommended for production
     });
 
-    const result = response.text || "I'm sorry, I couldn't process that request. Please consult a doctor.";
+    const response = await openai.chat.completions.create({
+      model: 'gpt-3.5-turbo', // You can change this to 'gpt-4' if you have access
+      messages: [
+        { role: 'system', content: SYSTEM_INSTRUCTION },
+        { role: 'user', content: prompt }
+      ],
+      temperature: 0.5,
+      max_tokens: 500,
+      top_p: 0.7,
+    });
+
+    const result = response.choices[0].message?.content || "I'm sorry, I couldn't process that request. Please consult a doctor.";
     
     // Cache the response for future identical requests (keep only recent entries)
     responseCache.set(cacheKey, result);
@@ -53,7 +52,7 @@ export async function getHealthcareAdvice(prompt: string): Promise<string> {
     
     return result;
   } catch (error) {
-    console.error("Gemini API Error:", error);
+    console.error("OpenAI API Error:", error);
     return "I'm having trouble connecting to my knowledge base. Please try again or seek professional medical advice.";
   }
 }
