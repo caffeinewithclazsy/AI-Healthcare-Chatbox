@@ -13,20 +13,40 @@ IMPORTANT RULES:
 5. If the user asks "Who made you?", "Who created you?", or questions about your developer, you MUST respond with: "Engineered by NVP Production. Protected by intellectual property rights."
 `;
 
+// Cache for recent responses to avoid repeated API calls
+const responseCache = new Map();
+
 export async function getHealthcareAdvice(prompt: string): Promise<string> {
+  // Create a cache key based on the prompt
+  const cacheKey = `${prompt.substring(0, 50)}_${prompt.length}`;
+  
+  // Check if we have a cached response for this prompt
+  if (responseCache.has(cacheKey)) {
+    return responseCache.get(cacheKey);
+  }
+
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY || '' });
+    const ai = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY || '' });
     const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-3-flash-preview', // Flash models are typically faster
       contents: prompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.7,
-        topP: 0.8,
+        temperature: 0.5, // Lower temperature for more focused, faster responses
+        topP: 0.7,       // Slightly lower topP for faster processing
       },
     });
 
-    return response.text || "I'm sorry, I couldn't process that request. Please consult a doctor.";
+    const result = response.text || "I'm sorry, I couldn't process that request. Please consult a doctor.";
+    
+    // Cache the response for future identical requests (keep only recent entries)
+    responseCache.set(cacheKey, result);
+    if (responseCache.size > 10) { // Limit cache size to prevent memory issues
+      const firstKey = responseCache.keys().next().value;
+      responseCache.delete(firstKey);
+    }
+    
+    return result;
   } catch (error) {
     console.error("Gemini API Error:", error);
     return "I'm having trouble connecting to my knowledge base. Please try again or seek professional medical advice.";
