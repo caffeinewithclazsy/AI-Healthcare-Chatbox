@@ -1,0 +1,7 @@
+{
+  "name": "AI Healthcare Chatbox",
+  "description": "A clean, functional AI-powered healthcare assistant clone that provides general symptom advice with built-in disclaimers.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
