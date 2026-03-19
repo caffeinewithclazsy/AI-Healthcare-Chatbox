@@ -1,8 +1,106 @@
-
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, AlertCircle, Loader2 } from 'lucide-react';
 import { Message } from './types';
 import { getHealthcareAdvice } from './services/geminiService';
+
+interface StructuredResponse {
+  intent?: string;
+  entities?: {
+    symptoms?: string[];
+    duration?: string;
+    severity?: string;
+    age?: string;
+    gender?: string;
+  };
+  risk_level?: string;
+  response?: string;
+  symptoms?: string[];
+  advice?: string;
+  when_to_seek_help?: string;
+  disclaimer?: string;
+}
+
+// Parse JSON from AI response (handles markdown code blocks)
+const parseStructuredResponse = (text: string): StructuredResponse | null => {
+  try {
+    // Try to extract JSON from markdown code blocks if present
+    const jsonMatch = text.match(/```(?:json)?\s*({[\s\S]*?})\s*```/);
+    const jsonString = jsonMatch ? jsonMatch[1] : text;
+    
+    const parsed = JSON.parse(jsonString);
+    return parsed;
+  } catch (error) {
+    console.error('Failed to parse structured response:', error);
+    return null;
+  }
+};
+
+// Format the structured response for display
+const formatStructuredResponse = (structured: StructuredResponse, rawText: string): string => {
+  // Handle greeting - return only the response text
+  if (structured.intent === 'greeting') {
+    return structured.response || rawText;
+  }
+
+  // Handle small talk - return only the response text
+  if (structured.intent === 'small_talk') {
+    return structured.response || rawText;
+  }
+
+  if (!structured || !structured.response) {
+    return rawText;
+  }
+
+  const riskEmoji: Record<string, string> = {
+    low: '🟢',
+    medium: '🟡',
+    high: '🔴',
+    emergency: '🚨'
+  };
+
+  const intentLabels: Record<string, string> = {
+    symptom_check: '🩺 Symptom Check',
+    emergency: '🚨 Emergency',
+    mental_health: '🧠 Mental Health',
+    lifestyle_advice: '💪 Lifestyle Advice',
+    medication_query: '💊 Medication Query',
+    general_question: '❓ General Question'
+  };
+
+  let formatted = '';
+  
+  // Add risk level indicator
+  if (structured.risk_level && structured.risk_level !== 'none') {
+    formatted += `${riskEmoji[structured.risk_level] || '⚪'} Risk Level: ${structured.risk_level.toUpperCase()}\n\n`;
+  }
+  
+  // Add intent
+  if (structured.intent && structured.intent !== 'greeting' && structured.intent !== 'small_talk') {
+    formatted += `${intentLabels[structured.intent] || 'General Inquiry'}\n\n`;
+  }
+  
+  // Add symptoms if available
+  if (structured.symptoms && structured.symptoms.length > 0) {
+    formatted += `Symptoms: ${structured.symptoms.join(', ')}\n\n`;
+  }
+  
+  // Add the main advice
+  if (structured.advice) {
+    formatted += `Advice:\n${structured.advice}\n\n`;
+  }
+  
+  // Add when to seek help
+  if (structured.when_to_seek_help) {
+    formatted += `When to Seek Help:\n${structured.when_to_seek_help}\n\n`;
+  }
+  
+  // Add disclaimer
+  if (structured.disclaimer) {
+    formatted += `\n${structured.disclaimer}`;
+  }
+  
+  return formatted;
+};
 
 // Simple formatter to handle common markdown symbols like **bold**
 const FormattedMessage: React.FC<{ text: string }> = ({ text }) => {
@@ -59,11 +157,17 @@ const App: React.FC = () => {
     setInputValue('');
     setIsLoading(true);
 
-    const aiResponseText = await getHealthcareAdvice(inputValue);
+    const rawResponseText = await getHealthcareAdvice(inputValue);
+    
+    // Try to parse and format the structured response
+    const structuredResponse = parseStructuredResponse(rawResponseText);
+    const formattedText = structuredResponse 
+      ? formatStructuredResponse(structuredResponse, rawResponseText)
+      : rawResponseText;
 
     const aiMessage: Message = {
       id: (Date.now() + 1).toString(),
-      text: aiResponseText,
+      text: formattedText,
       sender: 'ai',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
